@@ -1,6 +1,39 @@
 # Question Bank Toolkit
 
-把课程资料整理成可以长期维护的 Excel 母表，按学科生成带来源的复习资料和刷刷题 Word、Excel，并按用途自动打包。工具运行在本地。Python 负责扫描、提取原文、查重、检查和排版，Agent 或维护者负责理解题目、对齐不同版本、判断答案。使用已有母表导出时无需模型或 API 密钥。
+每门课用一份 Excel 母表维护题目、答案和出处。工具在本地生成阅读版和刷刷题导入版，并按用途自动打包。
+
+## 项目架构
+
+**工具仓库**提供 Python 命令行工具 `qbank`、[Agent 指令](src/question_bank/templates/AGENTS.md)和 [5 个 Skills](src/question_bank/skills/)。**资料仓库**保存课程原件、学科配置、Excel 母表和导出文件。多个资料仓库可以共用一套工具。
+
+```mermaid
+flowchart TB
+    accTitle: 从课程资料到题库压缩包
+    accDescr: 新资料经提取和复核后建立学科母表。已有母表可直接校验，发现冲突时修订母表，通过后按用途分别导出。
+    skills["Agent 指令<br/>AGENTS.md + Skills"] -.-> review
+    source["扫描与提取课程资料<br/>scan · extract"] --> review["Agent 或维护者<br/>整理题目，核对答案与出处"]
+    review -->|ingest 建表| bank[("每科一份 Excel 母表<br/>题库.xlsx")]
+    edit["已有题库<br/>维护题目、答案与来源"] --> bank
+    bank --> check{"查重与校验"}
+    check -->|未通过| fix["复核冲突，修订母表"]
+    fix --> bank
+    check -->|通过| build["qbank export<br/>逐科导出，按用途打包"]
+    build --> read["阅读版<br/>PDF · Word · Markdown"]
+    build --> formal["刷刷题正式导入<br/>Word 或 Excel，二选一"]
+    build --> trial["临时库试导<br/>从正式卷抽取样本"]
+
+    classDef input fill:#EFF6FF,stroke:#5283B4,color:#173B60
+    classDef master fill:#D1FAE5,stroke:#15805C,color:#064E3B,stroke-width:2px
+    classDef output fill:#F0FDFA,stroke:#298378,color:#134E4A
+    classDef action fill:#F1F5F9,stroke:#64748B,color:#1E293B
+    class source,skills,edit input
+    class review,build,check action
+    style fix fill:#FFF7E6,stroke:#BB7924,color:#78450B
+    class bank master
+    class read,formal,trial output
+```
+
+已有母表时，运行 `qbank export <学科>` 即可校验并导出，无需模型或 API 密钥。用 `qbank export --all` 批量导出时，只有全部学科都成功才会更新[跨科合集](#取用导出包)。
 
 ## 第一次使用
 
