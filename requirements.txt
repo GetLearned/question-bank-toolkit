@@ -1,0 +1,8 @@
+# Python 3.10+。PDF 转换还需要系统中的 LibreOffice 和中文字体。
+python-docx==1.2.0
+lxml==6.1.1
+typing_extensions==4.16.0
+XlsxWriter==3.3.5
+pypdf==6.21.4
+PyYAML==6.0.3
+jsonschema==4.25.1

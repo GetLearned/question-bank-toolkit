@@ -1,0 +1,18 @@
+{
+  "$schema":"https://json-schema.org/draft/2020-12/schema",
+  "title":"Per-course configuration",
+  "type":"object",
+  "properties":{
+    "sample_size":{"type":"integer","minimum":1,"default":6},
+    "similarity":{"type":"number","exclusiveMinimum":0,"maximum":1,"default":0.83},
+    "trial_ids":{"type":"array","uniqueItems":true,"items":{"type":"string"}},
+    "legacy_ids":{"type":"array","uniqueItems":true,"items":{"type":"string"}},
+    "source_aliases":{"type":"object","additionalProperties":{"type":"string"}},
+    "overrides":{"type":"object","additionalProperties":{
+      "type":"object","required":["type","prompt"],"properties":{
+        "type":{"const":"简答"},"original":{"type":"string"},"prompt":{"type":"string","minLength":1}
+      },"additionalProperties":false
+    }}
+  },
+  "additionalProperties":false
+}

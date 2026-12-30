@@ -1,0 +1,92 @@
+name: Test question bank toolkit
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements.txt
+      - name: Run unit tests
+        shell: bash
+        run: |
+          bash scripts/setup.sh
+          .venv/bin/python -m unittest discover -s tests -v
+      - name: Build and install the wheel in a separate environment
+        shell: bash
+        run: |
+          .venv/bin/python -m pip wheel --no-deps --wheel-dir "$RUNNER_TEMP/wheels" .
+          python -m venv "$RUNNER_TEMP/wheel-env"
+          "$RUNNER_TEMP/wheel-env/bin/python" -m pip install "$RUNNER_TEMP"/wheels/question_bank_toolkit-*.whl
+          "$RUNNER_TEMP/wheel-env/bin/python" -m pip check
+      - name: Initialize and scan a fresh course repository
+        shell: bash
+        run: |
+          unset PYTHONPATH
+          export PATH="$RUNNER_TEMP/wheel-env/bin:$PATH"
+          cd "$(mktemp -d "$RUNNER_TEMP/course.XXXXXXXX")"
+          mkdir -p "01-机器学习/习题"
+          printf '%s\n' '练习题' > "01-机器学习/习题/题目.txt"
+          qbank init --agent codex
+          test -s AGENTS.md
+          test -s .agents/skills/question-bank/SKILL.md
+          qbank scan --json > "$RUNNER_TEMP/scan.json"
+          python - "$RUNNER_TEMP/scan.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          assert report["manifest"] == ".qbank/manifest.json", report
+          data = json.loads(Path(report["manifest"]).read_text(encoding="utf-8"))
+          assert len(report["subjects"]) == 1, report
+          assert report["subjects"].keys() == data["subjects"].keys()
+          paths = [f["path"] for s in data["subjects"].values() for f in s["files"]]
+          assert paths == ["01-机器学习/习题/题目.txt"], paths
+          PY
+      - name: Check automatic ZIPs from the installed wheel
+        shell: bash
+        run: |
+          unset PYTHONPATH
+          export PATH="$RUNNER_TEMP/wheel-env/bin:$PATH"
+          demo="$(mktemp -d "$RUNNER_TEMP/archive.XXXXXXXX")"
+          cp -R examples/01-集合 "$demo/"
+          qbank --root "$demo" init --agent codex
+          qbank --root "$demo" scan --register
+          qbank --root "$demo" extract 集合
+          qbank --root "$demo" ingest 集合 --input examples/questions.json
+          qbank --root "$demo" export --all --no-pdf --json > "$RUNNER_TEMP/export.json"
+          python - "$RUNNER_TEMP/export.json" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          report = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+          course, = report["results"].values()
+          assert not report["errors"] and course["ready"] == 2
+          assert len(report["archives"]) == len(course["archives"]) == 4
+          for path in report["archives"] + course["archives"]:
+              assert Path(path).is_absolute()
+              with ZipFile(path) as archive:
+                  assert archive.namelist() and archive.testzip() is None
+                  assert not any(name.endswith((".zip", ".pdf")) for name in archive.namelist())
+          PY
